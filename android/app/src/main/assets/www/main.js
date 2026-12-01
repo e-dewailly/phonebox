@@ -503,7 +503,7 @@ export function shortDur(ms) {
 export const ago = (ts) => { const d = Date.now() - ts; return d < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(d) }); };
 export const r1 = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toString());
 export const fmtMem = (mb) => (mb >= 1024 ? (mb / 1024).toFixed(1) + ' ' + tp('GB') : Math.round(mb) + ' ' + tp('MB'));
-export const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+export const cssVar = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
 export const color = (c) => (c && c.startsWith('--') ? cssVar(c) : c);
 
 export let toastTimer = 0;
@@ -525,18 +525,27 @@ export function sizeCanvas(c) {
   return [c.getContext('2d'), w, hh, dpr];
 }
 
+const WHITE_CHART_COLORS = ['#161616', '#365979', '#695071'];
+
+export function whiteChartSeriesStyle(index) {
+  const pattern = Math.floor(index / WHITE_CHART_COLORS.length);
+  return { color: WHITE_CHART_COLORS[index % WHITE_CHART_COLORS.length], dash: pattern ? [2 * pattern, 3] : [] };
+}
+
 /** Draws series as area charts. series: [{ data, color, max }] */
 export function chart(canvas, series, opts = {}) {
   if (!canvas.clientWidth) return;
   const [g, w, hh, dpr] = sizeCanvas(canvas);
   g.clearRect(0, 0, w, hh);
+  const white = document.body.dataset.theme === 'white';
   if (opts.grid) {
-    g.strokeStyle = 'rgba(255,255,255,0.06)';
+    g.strokeStyle = white ? '#bcbcbc' : 'rgba(255,255,255,0.06)';
     g.lineWidth = 1;
     for (let i = 1; i < 4; i++) { const y = Math.round((hh * i) / 4) + 0.5; g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); }
   }
   const top = 4 * dpr, step = w / (HIST - 1);
-  const visible = series.filter(s => s.data.length >= 2);
+  const rendered = (white ? series.map((s, i) => ({ ...s, ...whiteChartSeriesStyle(i) })) : series)
+    .filter(s => s.data.length >= 2);
   const trace = ({ data, max = 1 }) => {
     max = max || 1;
     const x0 = w - (data.length - 1) * step;
@@ -547,24 +556,26 @@ export function chart(canvas, series, opts = {}) {
     return x0;
   };
   // Draw all shading first so a higher series cannot paint over a different series' line.
-  for (const s of visible) {
+  for (const s of rendered) {
     const x0 = trace(s);
     g.lineTo(w, hh);
     g.lineTo(x0, hh);
     g.closePath();
     const grad = g.createLinearGradient(0, 0, 0, hh);
-    grad.addColorStop(0, s.color + '55');
+    grad.addColorStop(0, s.color + (white ? '18' : '55'));
     grad.addColorStop(1, s.color + '00');
     g.fillStyle = grad;
     g.fill();
   }
   g.lineWidth = 1.6 * dpr;
   g.lineJoin = 'round';
-  for (const s of visible) {
+  for (const s of rendered) {
     trace(s);
     g.strokeStyle = s.color;
+    if (white) g.setLineDash(s.dash.map(length => length * dpr));
     g.stroke();
   }
+  if (white) g.setLineDash([]);
 }
 
 export function ringSvg(pct, elapsed) {
@@ -575,7 +586,8 @@ export function ringSvg(pct, elapsed) {
     const a = elapsed * 2 * Math.PI;
     const p = (rad) => [50 + Math.cos(a) * rad, 50 + Math.sin(a) * rad].map((v) => v.toFixed(1));
     const [x1, y1] = p(35), [x2, y2] = p(49);
-    tick = `<line class="pace" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`;
+    const points = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
+    tick = `<line class="pace-outline" ${points}/><line class="pace" ${points}/>`;
   }
   return `<svg viewBox="0 0 100 100"><circle class="bg" cx="50" cy="50" r="${r}"/>` +
     `<circle class="fg" cx="50" cy="50" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/>${tick}</svg>`;
@@ -3233,13 +3245,15 @@ export function applyDisplay() {
   LOCALE = I18n ? I18n.getLocale() : 'en-GB';
   I18n?.applyDom();
   // theme and accent apply in the preview and the browser too
-  document.body.dataset.theme = ['amoled', 'midnight', 'warm', 'graphite'].includes(d.theme) ? d.theme : 'default';
+  const theme = ['amoled', 'midnight', 'warm', 'graphite', 'white'].includes(d.theme) ? d.theme : 'default';
+  document.body.dataset.theme = theme;
   const accent = hexToRgb(d.accent);
   const before = DEFAULT_AMBIENT;
+  const beforeTint = artTint;
   DEFAULT_AMBIENT = accent || '45, 212, 191';
   document.documentElement.style.setProperty('--accent', `rgb(${DEFAULT_AMBIENT})`);
   artTint = d.artTint !== false;
-  if (before !== DEFAULT_AMBIENT || !artTint) setAmbient(artTint ? currentArtColor : null);
+  if (before !== DEFAULT_AMBIENT || beforeTint !== artTint || !artTint) setAmbient(artTint ? currentArtColor : null);
   applyWallpaper(d.wallpaper);
   if (langChanged) { buildLayout(); renderApproval(); }
   renderRulesBtn();
