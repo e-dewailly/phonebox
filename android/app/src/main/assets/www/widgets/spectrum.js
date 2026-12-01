@@ -2,7 +2,7 @@
 // Frames arrive as "spectrum" stream events (~30 per second, 48 bands of 0–100); this widget merges them into its
 // own number of bars and animates the fall and the peak caps itself, so it stays smooth between frames.
 import { W } from '../registry.js';
-import { h, api, D, emit, streaming, t, pages, curPage, idle, DEFAULT_AMBIENT } from '../main.js';
+import { h, api, D, eInk, emit, streaming, t, pages, curPage, idle, DEFAULT_AMBIENT } from '../main.js';
 
 const PALETTES = {
   classic: [[0, '#16a34a'], [0.55, '#84cc16'], [0.72, '#facc15'], [0.88, '#f97316'], [1, '#ef4444']],
@@ -28,7 +28,7 @@ function frame(d) {
   if (!d || !Array.isArray(d.b)) return;
   D.spectrum = d.b;
   D.spectrumAt = Date.now();
-  emit('spectrum');
+  if (!eInk) emit('spectrum');
 }
 window.addEventListener('phonebox-spectrum', (e) => frame(e.detail));
 
@@ -40,6 +40,7 @@ const mountedBars = new Set();
 const shows = (m) => !idle() && !document.body.classList.contains('night')
   && m.box.isConnected && pages[curPage] === m.page && !m.box.closest('.stack-item:not(.active)');
 const onScreen = () => [...mountedBars].some(shows);
+const KEEP_ALIVE_MS = 2000;
 
 // Keep the agent capturing while a visualizer is on screen (it stops by itself a few seconds after the last request),
 // and poll the frames when there is no live stream (desktop live preview, or the stream is reconnecting).
@@ -49,11 +50,11 @@ async function keepAlive() {
   for (const m of mountedBars) if (!m.box.isConnected) mountedBars.delete(m);
   if (onScreen()) {
     const stream = streaming();
-    fast = !stream;
-    if (!stream || Date.now() - (D.spectrumWantAt || 0) >= 2000) {
+    fast = !stream && !eInk;
+    if (fast || Date.now() - (D.spectrumWantAt || 0) >= KEEP_ALIVE_MS) {
+      D.spectrumWantAt = Date.now();
       try {
         const r = await api('/spectrum', 'GET', 1500);
-        D.spectrumWantAt = Date.now();
         D.spectrumShown = r.shown !== false;
         D.spectrumOk = r.active !== false;
         if (!stream && r.b) frame(r);
@@ -76,7 +77,7 @@ function mix(stops, f) {
 }
 
 W.spectrum = {
-  needs: ['spectrum'],
+  needs: ['spectrum', 'fast'],
   create(box, ctx) {
     const o = ctx.o;
     const me = { box, page: ctx.page };
@@ -161,7 +162,7 @@ W.spectrum = {
 
     const step = (t) => {
       raf = 0;
-      if (!box.isConnected) return;
+      if (eInk || !box.isConnected) { last = 0; return; }
       // neighbouring pages stay mounted and still get frames meant for the page on screen: an instance that is not
       // showing stops its loop and starts flat when it shows again (the next frame's update() kicks it)
       if (!shows(me)) { level.fill(0); peak.fill(0); target.fill(0); last = 0; draw(); return; }
@@ -192,9 +193,15 @@ W.spectrum = {
     }, 1000);
 
     return {
-      update() {
+      update(kind) {
+        if (kind && (eInk ? kind !== 'fast' : kind !== 'spectrum')) return;
+        if (eInk && !shows(me)) return;
         const src = D.spectrum;
-        if (!src || !src.length) return;
+        if (eInk && (!src?.length || Date.now() - (D.spectrumAt || 0) > KEEP_ALIVE_MS + 1500)) {
+          level.fill(0); peak.fill(0); draw();
+          return;
+        }
+        if (!src?.length) return;
         const next = new Float32Array(bars);
         // merge the agent's bands into this widget's bars: the loudest band in each bar's range
         for (let i = 0; i < bars; i++) {
@@ -205,7 +212,8 @@ W.spectrum = {
         }
         target = next;
         msg.hidden = true;
-        kick();
+        if (eInk) { level.set(target); peak.set(target); draw(); }
+        else kick();
       },
     };
   },
