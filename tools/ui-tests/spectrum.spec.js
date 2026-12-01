@@ -1,13 +1,13 @@
 const { test, expect } = require('@playwright/test');
 
 // Spectrum bars: the demo answers /api/spectrum like the agent (bands only for a widget on an enabled page).
-async function show(page, options = {}, size = { w: 12, h: 3 }) {
+async function show(page, options = {}, size = { w: 12, h: 3 }, display = {}) {
   await page.goto('/panel/');
-  await page.evaluate(({ options, size }) => {
+  await page.evaluate(({ options, size, display }) => {
     localStorage.clear();
-    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, rules: [], shortcuts: [],
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, rules: [], shortcuts: [], display,
       pages: [{ id: 'test', title: 'Test', enabled: true, widgets: [{ id: 'sp', type: 'spectrum', x: 0, y: 0, ...size, options }] }] }));
-  }, { options, size });
+  }, { options, size, display });
   await page.reload();
   await expect(page.locator('.w-spectrum canvas')).toBeVisible();
 }
@@ -140,4 +140,21 @@ test('album colours take the cover colour, dark at the bottom and light at the t
   await page.evaluate(() => document.documentElement.style.setProperty('--ambient', '30, 60, 230'));
   await expect.poll(tint).toBe('blue');
   expect(errors).toEqual([]);
+});
+
+test('e-ink polls the spectrum at low frequency and still draws recent samples', async ({ page }) => {
+  await show(page, {}, { w: 12, h: 3 }, { eInk: true });
+  await expect(page.locator('body')).toHaveClass(/e-ink/);
+  await page.evaluate(() => {
+    window.__spectrumRequestTimes = [];
+    const demo = window.fetch;
+    window.fetch = (url, init) => {
+      if (String(url).includes('/api/spectrum')) window.__spectrumRequestTimes.push(Date.now());
+      return demo(url, init);
+    };
+  });
+  await expect.poll(() => lit(page), { timeout: 8000 }).toBeGreaterThan(500);
+  const times = await page.evaluate(() => window.__spectrumRequestTimes);
+  expect(times.length).toBeGreaterThanOrEqual(2);
+  expect(times.slice(1).every((time, index) => time - times[index] >= 1900)).toBe(true);
 });
