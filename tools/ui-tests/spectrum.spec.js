@@ -142,19 +142,23 @@ test('album colours take the cover colour, dark at the bottom and light at the t
   expect(errors).toEqual([]);
 });
 
-test('e-ink polls the spectrum at low frequency and still draws recent samples', async ({ page }) => {
+test('e-ink draws the spectrum at most once every five seconds', async ({ page }) => {
+  await page.clock.install();
   await show(page, {}, { w: 12, h: 3 }, { eInk: true });
   await expect(page.locator('body')).toHaveClass(/e-ink/);
-  await page.evaluate(() => {
-    window.__spectrumRequestTimes = [];
-    const demo = window.fetch;
-    window.fetch = (url, init) => {
-      if (String(url).includes('/api/spectrum')) window.__spectrumRequestTimes.push(Date.now());
-      return demo(url, init);
+  const canvas = page.locator('.w-spectrum canvas');
+  await canvas.evaluate(el => {
+    window.__spectrumDraws = [];
+    const ctx = el.getContext('2d');
+    const clear = ctx.clearRect;
+    ctx.clearRect = function (...args) {
+      window.__spectrumDraws.push(Date.now());
+      return clear.apply(this, args);
     };
   });
-  await expect.poll(() => lit(page), { timeout: 8000 }).toBeGreaterThan(500);
-  const times = await page.evaluate(() => window.__spectrumRequestTimes);
-  expect(times.length).toBeGreaterThanOrEqual(2);
-  expect(times.slice(1).every((time, index) => time - times[index] >= 1900)).toBe(true);
+  await page.clock.runFor(11000);
+  const draws = await page.evaluate(() => window.__spectrumDraws);
+  expect(draws.length).toBeGreaterThanOrEqual(2);
+  expect(draws.slice(1).every((time, index) => time - draws[index] >= 4980)).toBe(true);
+  expect(await lit(page)).toBeGreaterThan(500);
 });

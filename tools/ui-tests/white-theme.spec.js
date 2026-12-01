@@ -48,12 +48,12 @@ test('white quota cards use contrasting arcs and labels', async ({ page }) => {
   });
 
   await expect(page.locator('.q-plan')).toHaveCSS('color', 'rgb(0, 0, 0)');
-  await expect(page.locator('.q-left')).toHaveCSS('color', 'rgb(64, 64, 64)');
-  await expect(page.locator('.q-pace.calm')).toHaveCSS('color', 'rgb(64, 64, 64)');
+  await expect(page.locator('.q-left')).toHaveCSS('color', 'rgb(23, 97, 58)');
+  await expect(page.locator('.q-pace.calm')).toHaveCSS('color', 'rgb(23, 97, 58)');
   await expect(page.locator('.q-dial .bg')).toHaveCSS('stroke', 'rgb(153, 153, 153)');
   await expect(page.locator('.q-dial .bg')).toHaveCSS('stroke-width', '6px');
   await expect(page.locator('.q-dial .fg')).toHaveCSS('stroke-width', '9px');
-  await expect(page.locator('.q-dial .fg')).toHaveCSS('stroke', 'rgb(0, 0, 0)');
+  await expect(page.locator('.q-dial .fg')).toHaveCSS('stroke', 'rgb(22, 22, 22)');
   await expect(page.locator('.q-dial .fg')).toHaveCSS('filter', 'none');
   await expect(page.locator('.q-dial .pace-outline')).toHaveCSS('stroke', 'rgb(0, 0, 0)');
   await expect(page.locator('.q-dial .pace')).toHaveCSS('stroke', 'rgb(255, 255, 255)');
@@ -63,10 +63,10 @@ test('white quota cards use contrasting arcs and labels', async ({ page }) => {
   await expect(page.locator('.w-meters .track i').first()).toHaveCSS('background-color', 'rgb(0, 0, 0)');
   const chartStroke = await page.locator('.w-chart canvas').evaluate(async canvas => {
     const { chart } = await import('/panel/main.js');
-    chart(canvas, [{ data: [25, 50], max: 100, color: '#f0f0f0' }]);
+    chart(canvas, [{ data: [25, 50], max: 100, color: '#0f7067' }]);
     return canvas.getContext('2d').strokeStyle;
   });
-  expect(chartStroke).toBe('#161616');
+  expect(chartStroke).toBe('#0f7067');
 });
 
 test('white chart swatches match their curves even when the first metric has no samples', async ({ page }) => {
@@ -88,7 +88,7 @@ test('white chart swatches match their curves even when the first metric has no 
   ]));
   expect(new Set(styles.map(JSON.stringify)).size).toBe(4);
 
-  const strokes = await page.locator('.w-chart canvas').evaluate(async canvas => {
+  const strokes = await page.locator('.w-chart canvas').evaluate(async (canvas, styles) => {
     const { chart } = await import('/panel/main.js');
     const ctx = canvas.getContext('2d');
     const original = ctx.stroke;
@@ -98,10 +98,10 @@ test('white chart swatches match their curves even when the first metric has no 
       return original.call(this);
     };
     try {
-      chart(canvas, [[], [10, 20], [20, 30], [30, 40]].map(data => ({ data, color: '#fff', max: 100 })));
+      chart(canvas, [[], [10, 20], [20, 30], [30, 40]].map((data, i) => ({ data, color: styles[i][0], max: 100 })));
     } finally { ctx.stroke = original; }
     return strokes;
-  });
+  }, styles);
   expect(strokes).toEqual(styles.slice(1));
 });
 
@@ -124,6 +124,9 @@ test('white preserves wallpaper and album tint and keeps the approval command re
   await page.evaluate(async () => {
     const demo = JSON.parse(localStorage.getItem('pb-demo-config'));
     demo.display = { ...demo.display, theme: 'white', artTint: true };
+    demo.pages = [{ id: 'plain', title: 'Plain', widgets: [
+      { id: 'note', type: 'note', x: 0, y: 0, w: 6, h: 6, options: { text: 'White' } }
+    ] }];
     localStorage.setItem('pb-demo-config', JSON.stringify(demo));
     const { loadConfig, setArtColor } = await import('/panel/main.js');
     await loadConfig();
@@ -149,4 +152,75 @@ test('white preserves wallpaper and album tint and keeps the approval command re
     await loadConfig();
   });
   await expect(page.locator('#wallpaper')).toBeVisible();
+  expect(await page.locator('#wallpaper').evaluate(el => getComputedStyle(el, '::after').backgroundColor)).toBe('rgba(255, 255, 255, 0.6)');
+});
+
+test('switching themes without reload rebuilds stat and meter colours and changes the glass mesh', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, shortcuts: [], display: { theme: 'white', appearance: { style: 'glass' } },
+      pages: [{ id: 'metrics', title: 'Metrics', widgets: [
+        { id: 'stat', type: 'stat', x: 0, y: 0, w: 6, h: 6, options: { metric: 'cpu' } },
+        { id: 'meters', type: 'meters', x: 6, y: 0, w: 6, h: 6 }
+      ] }]
+    }));
+  });
+  await page.goto('/panel/');
+  const stat = page.locator('.w-stat'), meters = page.locator('.w-meters');
+  const metricColor = locator => locator.evaluate(el => el.style.getPropertyValue('--c').trim());
+  await expect.poll(() => metricColor(stat)).toBe('#0f7067');
+  expect(await metricColor(meters)).toBe('#6740a2');
+  const mesh = () => page.locator('.page.has-glass').evaluate(el => getComputedStyle(el, '::before').backgroundColor);
+  expect(await mesh()).toBe('rgb(255, 255, 255)');
+
+  await page.evaluate(async () => {
+    const demo = JSON.parse(localStorage.getItem('pb-demo-config'));
+    demo.display.theme = 'default';
+    localStorage.setItem('pb-demo-config', JSON.stringify(demo));
+    const { loadConfig } = await import('/panel/main.js');
+    await loadConfig();
+  });
+  await expect.poll(() => metricColor(stat)).toBe('#2dd4bf');
+  expect(await metricColor(meters)).toBe('#a78bfa');
+  expect(await mesh()).toBe('rgb(7, 10, 20)');
+});
+
+test('the white theme keeps status foregrounds distinguishable', async ({ page }) => {
+  await page.goto('/panel/');
+  const actual = await page.evaluate(() => {
+    document.body.dataset.theme = 'white';
+    const fixture = document.createElement('div');
+    fixture.innerHTML = '<div class="gh-pr"><span class="ci SUCCESS">Pass</span><span class="ci FAILURE">Fail</span><span class="ci PENDING">Pending</span></div><div class="sess waiting"><span class="ds">Waiting</span></div><div class="sess busy"><span class="ds">Busy</span></div><span class="q-pace fast">Fast</span><span class="q-pace over">Over</span><span class="q-pace calm">Calm</span><span class="ap-btn always">Always allow</span><span class="pv" style="--c: #a3212a">Pushed failure</span>';
+    document.body.append(fixture);
+    return [...fixture.querySelectorAll('span')].map(el => getComputedStyle(el).color);
+  });
+  const ok = 'rgb(23, 97, 58)', error = 'rgb(163, 33, 42)', warning = 'rgb(130, 83, 6)';
+  expect(actual).toEqual([ok, error, warning, error, warning, warning, error, ok, ok, error]);
+});
+
+test('date, weather and widget headings have readable contrast in the demo templates', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(async () => {
+    const ids = ['home', 'world', 'planner', 'automation', 'development-deck', 'ambient'];
+    const templates = await fetch('/templates.json').then(response => response.json());
+    const pages = templates.filter(template => ids.includes(template.id)).map(template => ({
+      ...template, widgets: template.widgets.map((widget, index) => ({ ...widget, id: String(index) }))
+    }));
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      pages, shortcuts: [], night: { enabled: false }, display: { theme: 'white' }
+    }));
+  });
+  await page.goto('/panel/');
+  await expect(page.locator('.page')).toHaveCount(6);
+  await expect(page.locator('.w-batteries .w-title')).toHaveCount(1);
+  const unreadable = await page.locator('.date, .fc-r, .w-agenda .w-title, .w-batteries .w-title, .w-docker .w-title, .w-sun .w-title')
+    .evaluateAll(elements => elements.filter(el => {
+      const channels = getComputedStyle(el).color.match(/[\d.]+/g).slice(0, 3).map(Number);
+      const luminance = channels.map(value => value / 255)
+        .map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4)
+        .reduce((sum, value, index) => sum + value * [.2126, .7152, .0722][index], 0);
+      return 1.05 / (luminance + .05) < 4.5;
+    }).map(el => el.className));
+  expect(unreadable).toEqual([]);
 });

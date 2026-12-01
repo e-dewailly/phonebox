@@ -17,7 +17,7 @@ test('e-ink mode works with a dark theme, holds status dots steady and refreshes
     const fixture = document.createElement('div');
     fixture.id = 'e-ink-status';
     fixture.style.cssText = 'position:fixed;top:0;left:0;pointer-events:none;text-shadow:0 0 2px black';
-    fixture.innerHTML = '<div class="sess busy"><span class="st"></span></div><div class="sess idle"><span class="st"></span></div>';
+    fixture.innerHTML = '<span class="cmd-o big">42</span><div class="sess busy"><span class="st"></span></div><div class="sess idle"><span class="st"></span></div>';
     document.body.append(fixture);
   });
   const body = page.locator('body');
@@ -26,11 +26,12 @@ test('e-ink mode works with a dark theme, holds status dots steady and refreshes
   await expect(page.locator('#e-ink-status')).toHaveCSS('text-shadow', 'none');
   const busy = page.locator('#e-ink-status .busy .st');
   const idle = page.locator('#e-ink-status .idle .st');
-  await expect(busy).toHaveCSS('background-color', 'rgb(238, 242, 246)');
+  await expect(busy).toHaveCSS('background-color', 'rgb(245, 158, 11)');
   await expect(idle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   await expect(idle).toHaveCSS('border-top-style', 'solid');
   await expect(page.locator('#pager')).toHaveCSS('transition-property', 'none');
 
+  await expect(page.locator('#e-ink-status .cmd-o.big')).toHaveCSS('font-weight', '400');
   const value = page.locator('.sw-t');
   await expect(value).toHaveCSS('font-weight', '400');
   await value.locator('..').getByRole('button', { name: 'Start', exact: true }).click();
