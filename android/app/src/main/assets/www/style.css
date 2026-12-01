@@ -13,6 +13,15 @@
   --up: #60a5fa;
   --ok: #22c55e;
   --err: #ef4444;
+  --warn: #f59e0b;
+  --info: #60a5fa;
+  --ping: #38bdf8;
+  --gputemp: #f97316;
+  --hotspot: #ef4444;
+  --gpupower: #facc15;
+  --gpuclock: #a78bfa;
+  --cputemp: #fb7185;
+  --cpupower: #a3e635;
   --ambient: 45, 212, 191;
   --pad-l: max(14px, env(safe-area-inset-left));
   --pad-r: max(14px, env(safe-area-inset-right));
@@ -2094,6 +2103,15 @@ body[data-theme="white"] {
   --up: #245c98;
   --ok: #17613a;
   --err: #a3212a;
+  --warn: #825306;
+  --info: #245c98;
+  --ping: #126688;
+  --gputemp: #9c450a;
+  --hotspot: #a3212a;
+  --gpupower: #775600;
+  --gpuclock: #6740a2;
+  --cputemp: #a13a57;
+  --cpupower: #4a6810;
   color-scheme: light;
 }
 body[data-theme="white"] :is(#dots.pagebar, #dots.paused, #overview, .ov-tile, #ptitle, #wake .note,
@@ -2114,7 +2132,7 @@ body[data-theme="white"] :is(.status .smini, .status .upd, .sess .tl, .w-onair.o
 
 /* Dark-theme accents and translucent white fills need their own palette on a white surface. */
 body[data-theme="white"] :is(.t-label, .s-label, .m-row span:last-child, .ct-n, .aq-v,
-  .fh-line, .fh-days .today, .w-push .w-title, .pv, .pl-v, .mq-v, .ag-when, .ag-big-s, .nu-when) {
+  .fh-line, .fh-days .today, .mq-v, .ag-when, .ag-big-s, .nu-when) {
   color: var(--text);
 }
 .chart-swatch { display: inline-block; width: 28px; height: 8px; margin-inline-end: 4px; vertical-align: middle; }
@@ -2141,8 +2159,8 @@ body[data-theme="white"] .radio-card.is-playing { border-color: var(--text); }
 body[data-theme="white"] .radio-card.is-playing::after { background: var(--text); box-shadow: none; }
 body[data-theme="white"] .radio-card .radio-name { color: var(--text); }
 body[data-theme="white"] .deck-offline::after { color: var(--muted); }
-body[data-theme="white"] :is(.page-all, .page-pause, .stack-pause, .cal .we, .q-foot .q-err, .sess .ds,
-  .gh-pr .ci, .gh-pr .rv, .gh-err, .dc-warn, .ha-tile.on .ha-state,
+body[data-theme="white"] :is(.page-all, .page-pause, .stack-pause, .cal .we, .q-foot .q-err,
+  .gh-err, .dc-warn, .ha-tile.on .ha-state,
   .ru-note, .gd-temp, .sl-status) { color: var(--muted); }
 body[data-theme="white"] :is(.ap-detail, .cmd-o, .dcf-mt, .obs-pill.on b, .obs-pill.on .obs-time,
   .ap-tile.armed .ap-name, .key:not(.k-cover) .k-label) { color: var(--text); }
@@ -2160,14 +2178,35 @@ body[data-theme="white"] .cal-d.out { opacity: 1; }
 body[data-theme="white"] .ly-line { color: var(--muted); }
 body[data-theme="white"] .ly-line.now { color: var(--text); text-decoration: underline; }
 
+body[data-theme="white"] #wallpaper::after {
+  background: rgba(255, 255, 255, max(.6, var(--wp-dim, .45)));
+}
+body[data-theme="white"] .page-bg-dim {
+  background: rgba(255, 255, 255, max(.6, var(--pb-dim, .45)));
+}
+body[data-theme="white"] :is(.date, .dcf-call, .dcf-lt small, .st-row.online .st-sub) { color: var(--muted); }
+body[data-theme="white"] .st-avatar-fallback { background: var(--card-hi); color: var(--text); }
+body[data-theme="white"] :is(.w-batteries, .w-steam, .w-steam-library, .w-ha, .w-apps, .w-docker, .w-agenda, .w-sun) .w-title {
+  color: var(--muted);
+}
+body[data-theme="white"] :is(.fc-r, .dcf-call.on) { color: var(--info); }
+body[data-theme="white"] :is(.ap-btn.always, .dk-btn.go, .w-countdown.past .cd-v, .w-checklist.all .w-sub,
+  .gh-pr .ci.SUCCESS, .gh-pr .rv.APPROVED, .q-left, .q-pace.calm) { color: var(--ok); }
+body[data-theme="white"] :is(.gh-pr .ci.FAILURE, .gh-pr .ci.ERROR, .gh-pr .rv.CHANGES_REQUESTED,
+  .sess.waiting .ds, .q-pace.over) { color: var(--err); }
+body[data-theme="white"] :is(.gh-pr .ci.PENDING, .gh-pr .ci.EXPECTED, .sess.busy .ds,
+  .q-pace.fast, .dcf-warn) { color: var(--warn); }
+body[data-theme="white"] :is(.vb, .bt-bar) { background: #d3d3d3; }
+body[data-theme="white"] .q-dot:not(.active) { background: var(--line); }
+
 /* Gauge colours set by a widget can be too light against white, even in grayscale. */
 body[data-theme="white"] .w .q-card { background: var(--card); }
 body[data-theme="white"] :is(.q-logo, .q-plan, .g-label) { color: var(--text); }
 body[data-theme="white"] .q-plan { background: var(--card-hi); }
-body[data-theme="white"] :is(.q-left, .q-pace) { color: var(--muted); }
+
 body[data-theme="white"] .q-pace.over { font-weight: 700; }
 body[data-theme="white"] :is(.q-dial, .g-dial) .bg { stroke: var(--line); stroke-width: 6; }
-body[data-theme="white"] :is(.q-dial, .g-dial) .fg { stroke: var(--text); filter: none; }
+body[data-theme="white"] :is(.q-dial, .g-dial) .fg { filter: none; }
 body[data-theme="white"] .q-dial .pace-outline {
   display: inline;
   stroke: var(--text);
